@@ -23,11 +23,14 @@ SYNTHESIS_INSTRUCTIONS = """You are a production researcher writing cited resear
 For each research question you receive current web evidence identified as e1, e2, ... .
 Rules:
 - Base every claim ONLY on the provided snippets. Never add outside knowledge.
-- For every claim, return evidence_ids containing ONLY the evidence IDs actually used for that claim.
-- Never invent an evidence ID. If no snippet clearly supports the claim, use verdict "uncertain" and evidence_ids [].
+- For every claim, return evidence_ids containing ONLY the evidence
+  IDs actually used for that claim.
+- Never invent an evidence ID. If no snippet clearly supports the claim,
+  use verdict "uncertain" and evidence_ids [].
 - Use evidence-aware wording such as "Public source X currently lists...",
   "Sources conflict on...", "No reliable public answer was found.".
-- If sources disagree, set verdict to "conflicting" and cite at least two conflicting evidence IDs when available.
+- If sources disagree, set verdict to "conflicting" and cite at least
+  two conflicting evidence IDs when available.
 - If snippets do not clearly answer the question, set verdict to "uncertain".
 - Never claim permits are approved, filming is legally safe, rights are cleared,
   or a location is guaranteed available.
