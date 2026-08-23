@@ -183,7 +183,9 @@ def create_app(
                 ) from exc
             except Exception as exc:
                 logger.error("analysis failed: %s", redact(str(exc), resolved_settings))
-                raise HTTPException(status_code=500, detail="Analysis failed unexpectedly.") from None
+                raise HTTPException(
+                    status_code=500, detail="Analysis failed unexpectedly."
+                ) from None
             result = brief.model_dump(mode="json")
             result["trace"] = {
                 "warnings": trace.warnings,
