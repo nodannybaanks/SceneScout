@@ -7,6 +7,7 @@ from typing import Any, Protocol
 from pydantic import ValidationError
 
 from .config import Settings
+from .gemini_client import build_gemini_client
 from .models import SceneBreakdown
 
 SYSTEM_INSTRUCTIONS = """You are a script supervisor preparing a production breakdown.
@@ -31,13 +32,10 @@ class GeminiSceneParser:
         self._genai_types = None
         self._client = client
         if self._client is None:
-            if not settings.gemini_api_key:
-                raise RuntimeError("GEMINI_API_KEY is not configured")
-            from google import genai
+            self._client = build_gemini_client(settings)
             from google.genai import types as genai_types
 
             self._genai_types = genai_types
-            self._client = genai.Client(api_key=settings.gemini_api_key)
 
     def parse(self, scene_text: str) -> SceneBreakdown:
         config = (

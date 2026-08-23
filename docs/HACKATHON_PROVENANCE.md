@@ -12,35 +12,47 @@ Repository created: August 22, 2026 (during the Contest Period)
 - It is **not** a fork, modification, or extension of any prior product,
   codebase, or private project by the entrant or anyone else.
 - The Git history starts at the initial commit in this repository and has
-  been preserved unmodified since creation.
+  been preserved since creation.
 - No private runtime or laboratory implementation was copied into this repo.
 - All screenplay content used for demos and tests is **synthetic and original**,
-  written by the entrant for this project. No copyrighted script pages are
-  included.
+  written for this project. No copyrighted script pages are included.
 
-## AI usage declaration
+## Runtime integration declaration
 
-Per the contest's Limitation on Artificial Intelligence Usage, the submitted
-runtime uses only:
+The submitted runtime uses:
 
 | Capability | Provider | Usage at runtime |
 | --- | --- | --- |
-| Scene parsing & synthesis LLM | Google Cloud — Gemini via `google-genai` | Typed scene extraction; cited synthesis |
-| Live web research | Parallel Search API (`parallel-web` SDK) | Bounded per-question searches |
+| Scene parsing & synthesis | Google Gemini via `google-genai` | Typed scene extraction and source-bound synthesis |
+| Google Cloud AI backend | Vertex AI | Cloud deployment backend for `google-genai` |
+| Live web research | Parallel Search API (`parallel-web`) | Bounded per-question live search requests |
+| Hosting | Google Cloud Run | Containerized web/API deployment |
 
-No OpenAI, Anthropic, AWS AI, Microsoft AI, DeepSeek, NVIDIA NIM, or other
-non-Google AI APIs are invoked anywhere in the runtime. Non-AI third-party
-services are limited to hosting (Google Cloud Run) and standard open-source
-web frameworks (FastAPI, Uvicorn).
+For local development, the same `google-genai` integration may use an AI Studio API key. The
+Cloud Run deployment path selects Vertex AI explicitly with `GOOGLE_GENAI_USE_VERTEXAI=true`.
 
-## Secret handling
+No OpenAI, Anthropic, AWS AI, Microsoft AI, DeepSeek, NVIDIA NIM, or other non-Google AI APIs are
+invoked by the SceneScout runtime. Parallel Search is the declared partner research integration.
+
+## Evidence / claim boundary
+
+- Parallel results are retained with URL, snippet, retrieval time, search objective, and complete
+  search-query set.
+- Each retained source receives a local evidence ID (`e1`, `e2`, ...).
+- Gemini must select evidence IDs for each generated claim.
+- Deterministic code rejects missing/invented IDs before assigning status.
+- This is source-binding evidence, **not a formal semantic-entailment proof** and not legal,
+  permitting, safety, labor, rights-clearance, or location-management advice.
+
+## Secret and cost handling
 
 - API keys live only in environment variables / Google Cloud Secret Manager.
-- `.gitignore` blocks `.env`, service-account JSON, key files, and private
-  paths. A publication audit is performed before making the repo public.
+- `.gitignore` blocks `.env`, virtual environments, caches, service-account JSON, and key files.
+- `/api/analyze` has per-instance request/concurrency guards and an optional access token.
+- Those in-process guards are not claimed to be a global distributed quota.
 
 ## History preservation
 
-The full Git history of this repository reflects work done exclusively inside
-the Contest Period on this project. Squash-free history is retained as
-evidence of provenance.
+The Git history of this repository reflects work done inside the Contest Period on this project.
+AI coding assistance was used during development; implementation, tests, documentation, and
+public claims remain part of this repository's recorded development history.

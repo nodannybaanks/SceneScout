@@ -15,11 +15,16 @@ class SearchFailure(RuntimeError):
 
 @dataclass(frozen=True)
 class RawSearchResult:
+    # `query` is retained for compatibility, but a multi-query Parallel request
+    # has no reliable per-result query origin. In that case it contains the full
+    # query set joined for human-readable provenance.
     query: str
     title: str
     url: str
     excerpts: list[str]
     publish_date: str | None = None
+    objective: str = ""
+    search_queries: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -39,17 +44,19 @@ def _get(item: Any, name: str, default: Any = "") -> Any:
     return default if value is None else value
 
 
-def _coerce_result(query: str, item: Any) -> RawSearchResult:
+def _coerce_result(call: SearchCall, item: Any) -> RawSearchResult:
     title = _get(item, "title") or ""
     url = _get(item, "url") or ""
     excerpts = [e for e in (_get(item, "excerpts", []) or []) if isinstance(e, str)]
     publish_date = _get(item, "publish_date")
     return RawSearchResult(
-        query=query,
+        query=" | ".join(call.queries),
         title=str(title),
         url=str(url),
         excerpts=excerpts,
         publish_date=publish_date if isinstance(publish_date, str) else None,
+        objective=call.objective,
+        search_queries=tuple(call.queries),
     )
 
 
@@ -81,13 +88,17 @@ class ParallelSearchClient:
         kwargs: dict[str, Any] = {
             "objective": call.objective,
             "search_queries": call.queries,
-            "max_results": max(3, min(10, len(call.queries) * 4)),
+            "max_results": max(
+                3,
+                min(10, len(call.queries) * self._settings.results_per_query),
+            ),
         }
         if self._settings.parallel_mode:
             kwargs["mode"] = self._settings.parallel_mode
         try:
             response = client.search(**kwargs)
         except TypeError:
+            # Compatibility with older SDKs that do not expose optional controls.
             kwargs.pop("max_results", None)
             kwargs.pop("mode", None)
             try:
@@ -101,7 +112,7 @@ class ParallelSearchClient:
         raw_results = getattr(response, "results", None)
         if raw_results is None and isinstance(response, dict):
             raw_results = response.get("results")
-        return [_coerce_result(call.queries[0], item) for item in (raw_results or [])]
+        return [_coerce_result(call, item) for item in (raw_results or [])]
 
 
 def retrieval_timestamp() -> datetime:

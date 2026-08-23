@@ -23,8 +23,24 @@ def test_runtime_invocation_through_official_sdk(settings, monkeypatch):
     call_kwargs = recorder["search_calls"][0]
     assert call_kwargs["objective"] == "Current rail schedule"
     assert call_kwargs["search_queries"] == ["last train union station"]
+    assert call_kwargs["max_results"] == settings.results_per_query
     assert len(results) == 2
     assert all(r.url.startswith("https://") for r in results)
+
+
+def test_multi_query_call_preserves_full_search_context(settings, monkeypatch):
+    recorder: dict = {}
+    install_fake_parallel_module(monkeypatch, recorder)
+    client = ParallelSearchClient(settings)
+    queries = ["union station last train", "metrolink current schedule"]
+    results = client.search(SearchCall(objective="Current rail schedule", queries=queries))
+    assert recorder["search_calls"][0]["search_queries"] == queries
+    assert recorder["search_calls"][0]["max_results"] == min(
+        10, len(queries) * settings.results_per_query
+    )
+    assert all(r.search_queries == tuple(queries) for r in results)
+    assert all(r.objective == "Current rail schedule" for r in results)
+    assert all(r.query == " | ".join(queries) for r in results)
 
 
 def test_search_failure_is_wrapped(settings, monkeypatch):
@@ -54,7 +70,7 @@ def test_missing_key_raises_failure(settings):
         client.search(SearchCall(objective="x", queries=["x"]))
 
 
-def test_normalize_evidence_preserves_urls_and_clamps(settings):
+def test_normalize_evidence_preserves_urls_context_ids_and_clamps(settings):
     from datetime import datetime
 
     raw = [
@@ -62,11 +78,13 @@ def test_normalize_evidence_preserves_urls_and_clamps(settings):
             "R",
             (),
             {
-                "query": "q",
+                "query": "q1 | q2",
                 "title": "T",
                 "url": u,
                 "excerpts": ["word " * 300],
                 "publish_date": None,
+                "objective": "objective",
+                "search_queries": ("q1", "q2"),
             },
         )()
         for u in [
@@ -80,7 +98,10 @@ def test_normalize_evidence_preserves_urls_and_clamps(settings):
     items = normalize_evidence(raw, settings)
     urls = [i.url for i in items]
     assert urls == ["https://example.com/a", "https://example.com/b"]
+    assert [i.evidence_id for i in items] == ["e1", "e2"]
     for item in items:
         assert item.retrieved_at <= datetime.now(UTC)
         assert len(item.snippet) <= settings.snippet_max_chars + 1
         assert is_valid_url(item.url)
+        assert item.search_objective == "objective"
+        assert item.search_queries == ["q1", "q2"]

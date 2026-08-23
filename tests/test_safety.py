@@ -27,6 +27,7 @@ def card(claim: str, status: Status = Status.CURRENT, with_evidence: bool = True
                     "url": "https://example.com",
                     "snippet": "s",
                     "retrieved_at": utc_now(),
+                    "evidence_id": "e1",
                 },
             )()
         ]
@@ -35,6 +36,7 @@ def card(claim: str, status: Status = Status.CURRENT, with_evidence: bool = True
         claim=claim,
         status=status,
         evidence=evidence,
+        evidence_ids=["e1"] if evidence else [],
         production_note="",
         question_id="q1",
     )

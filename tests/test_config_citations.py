@@ -56,3 +56,46 @@ def test_citations_pass_for_valid_sources():
 def test_dedupe_evidence_keeps_first():
     items = [evidence("https://a.com/1"), evidence("https://a.com/1"), evidence("https://b.com/2")]
     assert [i.url for i in dedupe_evidence(items)] == ["https://a.com/1", "https://b.com/2"]
+
+
+def test_vertex_ai_configuration_uses_project_and_location():
+    from types import SimpleNamespace
+
+    from scenescout.gemini_client import build_gemini_client, gemini_configured
+
+    calls = []
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            calls.append(kwargs)
+
+    fake_genai = SimpleNamespace(Client=FakeClient)
+    settings = load_settings(
+        env={
+            "GOOGLE_GENAI_USE_VERTEXAI": "true",
+            "GOOGLE_CLOUD_PROJECT": "demo-project",
+            "GOOGLE_CLOUD_LOCATION": "global",
+        }
+    )
+    assert gemini_configured(settings) is True
+    build_gemini_client(settings, fake_genai)
+    assert calls == [
+        {"vertexai": True, "project": "demo-project", "location": "global"}
+    ]
+
+
+def test_vertex_ai_requires_project():
+    from types import SimpleNamespace
+
+    from scenescout.gemini_client import build_gemini_client, gemini_configured
+
+    fake_genai = SimpleNamespace(Client=lambda **kwargs: kwargs)
+    settings = load_settings(env={"GOOGLE_GENAI_USE_VERTEXAI": "true"})
+    assert gemini_configured(settings) is False
+    with pytest.raises(RuntimeError, match="GOOGLE_CLOUD_PROJECT"):
+        build_gemini_client(settings, fake_genai)
+
+
+def test_access_token_is_redacted():
+    settings = load_settings(env={"SCENESCOUT_ACCESS_TOKEN": "private-demo-token"})
+    assert "private-demo-token" not in redact("bad private-demo-token", settings)

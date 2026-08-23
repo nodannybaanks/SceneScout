@@ -1,4 +1,4 @@
-"""Synthesis guardrail tests: statuses never hallucinate certainty."""
+"""Synthesis guardrail tests: statuses require explicit source binding."""
 
 from __future__ import annotations
 
@@ -15,13 +15,14 @@ from scenescout.models import (
 from scenescout.synthesis import _parse_cards, apply_guardrails, decide_status
 
 
-def ev(url: str) -> EvidenceItem:
+def ev(url: str, evidence_id: str | None = None) -> EvidenceItem:
     return EvidenceItem(
         query="q",
         title="Source",
         url=url,
         snippet="Public listing states current hours.",
         retrieved_at=utc_now(),
+        evidence_id=evidence_id,
     )
 
 
@@ -39,13 +40,32 @@ def test_status_matrix():
     assert decide_status(Verdict.SUPPORTED, 1) == Status.CURRENT
     assert decide_status(Verdict.UNCERTAIN, 3) == Status.UNCERTAIN
     assert decide_status(Verdict.CONFLICTING, 2) == Status.CONFLICTING
+    assert decide_status(Verdict.CONFLICTING, 1) == Status.UNCERTAIN
     assert decide_status(Verdict.SUPPORTED, 0) == Status.NEEDS_CONFIRMATION
     assert decide_status(Verdict.CONFLICTING, 0) == Status.NEEDS_CONFIRMATION
 
 
-def test_no_sources_never_renders_current():
+def test_supported_without_explicit_source_binding_never_renders_current():
     cards = apply_guardrails(
         [{"question_id": "q1", "claim": "Everything is fine", "verdict": "supported"}],
+        plan_with(),
+        {"q1": [ev("https://a.example.com", "e1")]},
+    )
+    assert cards[0].status == Status.NEEDS_CONFIRMATION
+    assert not cards[0].evidence
+    assert cards[0].evidence_ids == []
+
+
+def test_no_sources_never_renders_current():
+    cards = apply_guardrails(
+        [
+            {
+                "question_id": "q1",
+                "claim": "Everything is fine",
+                "verdict": "supported",
+                "evidence_ids": ["e1"],
+            }
+        ],
         plan_with(),
         {"q1": []},
     )
@@ -53,31 +73,59 @@ def test_no_sources_never_renders_current():
     assert not cards[0].evidence
 
 
-def test_conflicting_verdict_yields_conflicting_status():
-    evidence = {"q1": [ev("https://a.example.com"), ev("https://b.example.org")]}
+def test_conflicting_verdict_requires_two_bound_sources():
+    evidence = {
+        "q1": [ev("https://a.example.com", "e1"), ev("https://b.example.org", "e2")]
+    }
     cards = apply_guardrails(
         [
             {
                 "question_id": "q1",
                 "claim": "Sources conflict on the schedule.",
                 "verdict": "conflicting",
+                "evidence_ids": ["e1", "e2"],
             }
         ],
         plan_with(),
         evidence,
     )
     assert cards[0].status == Status.CONFLICTING
-    assert {c.url for c in cards[0].evidence} == {"https://a.example.com", "https://b.example.org"}
+    assert cards[0].evidence_ids == ["e1", "e2"]
+    assert {c.url for c in cards[0].evidence} == {
+        "https://a.example.com",
+        "https://b.example.org",
+    }
+
+
+def test_conflicting_with_only_one_bound_source_downgrades_uncertain():
+    evidence = {
+        "q1": [ev("https://a.example.com", "e1"), ev("https://b.example.org", "e2")]
+    }
+    cards = apply_guardrails(
+        [
+            {
+                "question_id": "q1",
+                "claim": "Sources conflict.",
+                "verdict": "conflicting",
+                "evidence_ids": ["e1"],
+            }
+        ],
+        plan_with(),
+        evidence,
+    )
+    assert cards[0].status == Status.UNCERTAIN
+    assert cards[0].evidence_ids == ["e1"]
 
 
 def test_banned_claim_is_scrubbed_in_guardrails():
-    evidence = {"q1": [ev("https://ok.example.com")]}
+    evidence = {"q1": [ev("https://ok.example.com", "e1")]}
     cards = apply_guardrails(
         [
             {
                 "question_id": "q1",
                 "claim": "The permit is approved for night filming.",
                 "verdict": "supported",
+                "evidence_ids": ["e1"],
             }
         ],
         plan_with(),
@@ -87,14 +135,27 @@ def test_banned_claim_is_scrubbed_in_guardrails():
     assert cards[0].status == Status.CURRENT
 
 
-def test_invalid_evidence_urls_are_dropped():
-    evidence = {"q1": [ev("https://good.example.com"), ev("javascript:alert(1)")]}
+def test_invalid_or_invented_evidence_ids_are_dropped():
+    evidence = {
+        "q1": [
+            ev("https://good.example.com", "e1"),
+            ev("javascript:alert(1)", "e2"),
+        ]
+    }
     cards = apply_guardrails(
-        [{"question_id": "q1", "claim": "Listed as open.", "verdict": "supported"}],
+        [
+            {
+                "question_id": "q1",
+                "claim": "Listed as open.",
+                "verdict": "supported",
+                "evidence_ids": ["e1", "e2", "e999"],
+            }
+        ],
         plan_with(),
         evidence,
     )
     assert len(cards[0].evidence) == 1
+    assert cards[0].evidence_ids == ["e1"]
     assert cards[0].status == Status.CURRENT
 
 
@@ -107,6 +168,15 @@ def test_parse_cards_handles_list_and_dict_payloads():
 
 def test_unknown_question_ids_are_ignored():
     cards = apply_guardrails(
-        [{"question_id": "ghost", "claim": "x", "verdict": "supported"}], plan_with(), {}
+        [
+            {
+                "question_id": "ghost",
+                "claim": "x",
+                "verdict": "supported",
+                "evidence_ids": ["e1"],
+            }
+        ],
+        plan_with(),
+        {},
     )
     assert cards == []

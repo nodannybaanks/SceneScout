@@ -42,6 +42,9 @@ def normalize_evidence(
                 url=url,
                 snippet=snippet,
                 retrieved_at=utc_now(),
+                evidence_id=f"e{len(items) + 1}",
+                search_objective=raw.objective,
+                search_queries=list(raw.search_queries),
             )
         )
     return items[: max(3, min(10, settings.results_per_query * 2))]

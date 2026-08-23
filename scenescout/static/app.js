@@ -37,7 +37,8 @@ function renderFactor(card) {
   if (card.evidence && card.evidence.length) {
     const chips = el("div", "sources");
     card.evidence.forEach((ev, i) => {
-      const a = el("a", "source-chip", `${i + 1}. ${ev.title || ev.url}`);
+      const sourceId = ev.evidence_id || (card.evidence_ids && card.evidence_ids[i]) || `e${i + 1}`;
+      const a = el("a", "source-chip", `${sourceId} · ${ev.title || ev.url}`);
       a.href = ev.url;
       a.target = "_blank";
       a.rel = "noopener noreferrer";

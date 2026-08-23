@@ -44,6 +44,9 @@ class EvidenceItem(BaseModel):
     url: str
     snippet: str = ""
     retrieved_at: datetime
+    evidence_id: str | None = None
+    search_objective: str = ""
+    search_queries: list[str] = Field(default_factory=list)
 
 
 class SceneBreakdown(BaseModel):
@@ -82,6 +85,7 @@ class FactorCard(BaseModel):
     claim: str
     status: Status
     evidence: list[EvidenceItem] = Field(default_factory=list)
+    evidence_ids: list[str] = Field(default_factory=list)
     production_note: str = ""
     question_id: str | None = None
 

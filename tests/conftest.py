@@ -121,6 +121,7 @@ class FakeSynthesizer:
                     claim=claim,
                     status=status,
                     evidence=evidence,
+                    evidence_ids=[e.evidence_id for e in evidence if e.evidence_id],
                     production_note="Confirm directly before relying on this for production.",
                     question_id=question.id,
                 )

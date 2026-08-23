@@ -102,3 +102,57 @@ def test_index_served(settings):
     client = TestClient(create_app(settings=settings))
     html = client.get("/").text
     assert "SCENESCOUT" in html
+
+
+def test_optional_access_token_fails_closed_when_configured(settings):
+    from dataclasses import replace
+
+    protected = replace(settings, access_token="judge-token")
+    client = make_client(protected)
+    denied = client.post("/api/analyze", json={"screenplay": "INT. ROOM - DAY"})
+    assert denied.status_code == 401
+
+    allowed = client.post(
+        "/api/analyze",
+        headers={"X-SceneScout-Token": "judge-token"},
+        json={"screenplay": "INT. ROOM - DAY"},
+    )
+    assert allowed.status_code == 200
+
+
+def test_per_instance_request_budget_returns_429(settings):
+    from dataclasses import replace
+
+    limited = replace(settings, requests_per_minute=1, max_concurrent_analyses=1)
+    client = make_client(limited)
+    assert client.post("/api/analyze", json={"screenplay": "INT. A - DAY"}).status_code == 200
+    second = client.post("/api/analyze", json={"screenplay": "INT. B - DAY"})
+    assert second.status_code == 429
+    assert "Retry-After" in second.headers
+
+
+def test_analysis_gate_enforces_concurrency_without_counting_busy_as_success():
+    from scenescout.app import AnalysisGate
+
+    gate = AnalysisGate(requests_per_minute=10, max_concurrent=1, clock=lambda: 1.0)
+    acquired, _, _ = gate.try_acquire()
+    assert acquired is True
+    acquired2, reason2, _ = gate.try_acquire()
+    assert acquired2 is False
+    assert reason2 == "busy"
+    gate.release()
+    acquired3, _, _ = gate.try_acquire()
+    assert acquired3 is True
+    gate.release()
+
+
+def test_health_accepts_vertex_configuration():
+    settings = load_settings(
+        env={
+            "GOOGLE_GENAI_USE_VERTEXAI": "true",
+            "GOOGLE_CLOUD_PROJECT": "demo-project",
+            "PARALLEL_API_KEY": "k2",
+        }
+    )
+    client = TestClient(create_app(settings=settings))
+    assert client.get("/api/health").json()["gemini_configured"] is True

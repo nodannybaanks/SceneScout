@@ -1,4 +1,4 @@
-"""Gemini synthesis of cited factor cards with deterministic status guardrails."""
+"""Gemini synthesis of source-bound factor cards with deterministic guardrails."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from typing import Any, Protocol
 
 from .config import Settings
 from .evidence import is_valid_url
+from .gemini_client import build_gemini_client
 from .models import (
     EvidenceItem,
     FactorCard,
@@ -19,18 +20,20 @@ from .models import (
 from .safety import scrub
 
 SYNTHESIS_INSTRUCTIONS = """You are a production researcher writing cited research cards.
-For each research question you receive current web evidence: title, url and snippet.
+For each research question you receive current web evidence identified as e1, e2, ... .
 Rules:
 - Base every claim ONLY on the provided snippets. Never add outside knowledge.
+- For every claim, return evidence_ids containing ONLY the evidence IDs actually used for that claim.
+- Never invent an evidence ID. If no snippet clearly supports the claim, use verdict "uncertain" and evidence_ids [].
 - Use evidence-aware wording such as "Public source X currently lists...",
   "Sources conflict on...", "No reliable public answer was found.".
-- If sources disagree, set verdict to "conflicting".
+- If sources disagree, set verdict to "conflicting" and cite at least two conflicting evidence IDs when available.
 - If snippets do not clearly answer the question, set verdict to "uncertain".
 - Never claim permits are approved, filming is legally safe, rights are cleared,
   or a location is guaranteed available.
 Return JSON:
 {"cards": [{"question_id": "...", "claim": "...", "verdict": "supported|uncertain|conflicting",
-"production_note": "..."}]}"""
+"evidence_ids": ["e1"], "production_note": "..."}]}"""
 
 
 class Synthesizer(Protocol):
@@ -46,7 +49,8 @@ def decide_status(verdict: Verdict, valid_evidence_count: int) -> Status:
     if valid_evidence_count == 0:
         return Status.NEEDS_CONFIRMATION
     if verdict == Verdict.CONFLICTING:
-        return Status.CONFLICTING
+        # A conflict needs at least two retained source records to be traceable.
+        return Status.CONFLICTING if valid_evidence_count >= 2 else Status.UNCERTAIN
     if verdict == Verdict.SUPPORTED:
         return Status.CURRENT
     return Status.UNCERTAIN
@@ -58,13 +62,10 @@ class GeminiSynthesizer:
         self._genai_types = None
         self._client = client
         if self._client is None:
-            if not settings.gemini_api_key:
-                raise RuntimeError("GEMINI_API_KEY is not configured")
-            from google import genai
+            self._client = build_gemini_client(settings)
             from google.genai import types as genai_types
 
             self._genai_types = genai_types
-            self._client = genai.Client(api_key=settings.gemini_api_key)
 
     def synthesize(
         self,
@@ -81,7 +82,13 @@ class GeminiSynthesizer:
                     "question": question.text,
                     "kind": question.kind.value,
                     "evidence": [
-                        {"title": e.title, "url": e.url, "snippet": e.snippet} for e in items
+                        {
+                            "id": e.evidence_id or f"e{idx}",
+                            "title": e.title,
+                            "url": e.url,
+                            "snippet": e.snippet,
+                        }
+                        for idx, e in enumerate(items, start=1)
                     ],
                 }
             )
@@ -114,6 +121,30 @@ def _parse_cards(raw: str) -> list[dict]:
     return cards or []
 
 
+def _valid_evidence_map(items: list[EvidenceItem]) -> dict[str, EvidenceItem]:
+    result: dict[str, EvidenceItem] = {}
+    for idx, item in enumerate(items, start=1):
+        if not is_valid_url(item.url):
+            continue
+        evidence_id = item.evidence_id or f"e{idx}"
+        if evidence_id in result:
+            continue
+        result[evidence_id] = item.model_copy(update={"evidence_id": evidence_id})
+    return result
+
+
+def _selected_ids(entry: dict, available: dict[str, EvidenceItem]) -> list[str]:
+    raw_ids = entry.get("evidence_ids", [])
+    if not isinstance(raw_ids, list):
+        return []
+    selected: list[str] = []
+    for raw_id in raw_ids:
+        evidence_id = str(raw_id)
+        if evidence_id in available and evidence_id not in selected:
+            selected.append(evidence_id)
+    return selected
+
+
 def apply_guardrails(
     parsed_cards: list[dict],
     plan: ResearchPlan,
@@ -127,8 +158,11 @@ def apply_guardrails(
         question = questions_by_id.get(str(question_id))
         if question is None:
             continue
-        raw_items = evidence_by_question.get(question.id, [])
-        evidence = [e for e in raw_items if is_valid_url(e.url)]
+
+        available = _valid_evidence_map(evidence_by_question.get(question.id, []))
+        evidence_ids = _selected_ids(entry, available)
+        evidence = [available[evidence_id] for evidence_id in evidence_ids]
+
         try:
             verdict = Verdict(str(entry.get("verdict", Verdict.UNCERTAIN.value)))
         except ValueError:
@@ -143,7 +177,8 @@ def apply_guardrails(
                 kind=question.kind if isinstance(question.kind, FactorKind) else FactorKind.OTHER,
                 claim=claim,
                 status=status,
-                evidence=evidence[: max(3, min(10, len(evidence)))] if evidence else [],
+                evidence=evidence,
+                evidence_ids=evidence_ids,
                 production_note=note,
                 question_id=question.id,
             )
