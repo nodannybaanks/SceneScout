@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SceneScout — Production research from the scene</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="masthead">
+    <div class="slate">
+      <h1>SCENESCOUT</h1>
+      <p class="tagline">Production research from the scene</p>
+    </div>
+    <p class="claim">Paste a scene. Get a current, cited research brief — built on Gemini and live Parallel web search.</p>
+  </header>
+
+  <main>
+    <section class="input-card" aria-label="Scene input">
+      <label class="field-label" for="screenplay">Screenplay / scene text</label>
+      <textarea id="screenplay" rows="12" placeholder="EXT. LOCATION - NIGHT&#10;&#10;Paste your scene here…"></textarea>
+
+      <div class="meta-row">
+        <div class="meta-field">
+          <label for="region">Production region</label>
+          <input id="region" type="text" value="Los Angeles" placeholder="City / region" />
+        </div>
+        <div class="meta-field">
+          <label for="shoot-window">Shoot window</label>
+          <input id="shoot-window" type="text" value="Sep 2026" placeholder="e.g. Sep 2026" />
+        </div>
+        <button id="demo-btn" class="ghost-btn" type="button">Load demo scene</button>
+        <button id="analyze-btn" class="primary-btn" type="button">Analyze Scene</button>
+      </div>
+      <p id="input-error" class="error hidden"></p>
+    </section>
+
+    <section id="status-strip" class="hidden" aria-live="polite">
+      <span id="progress-msg">Researching…</span>
+    </section>
+
+    <section id="brief" class="hidden" aria-label="Research brief">
+      <div class="brief-head">
+        <div>
+          <span class="scene-no" id="brief-scene-id"></span>
+          <h2 id="brief-heading" class="heading"></h2>
+          <p class="sub" id="brief-meta"></p>
+        </div>
+        <div class="research-count" id="brief-stats"></div>
+      </div>
+
+      <div class="board" id="factor-board"></div>
+
+      <div class="open-questions" id="open-questions-wrap">
+        <h3>OPEN QUESTIONS</h3>
+        <ul id="open-questions"></ul>
+      </div>
+
+      <div class="breakdown" id="breakdown-wrap">
+        <h3>SCENE BREAKDOWN</h3>
+        <dl id="breakdown-list"></dl>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p id="disclaimer-text"></p>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
