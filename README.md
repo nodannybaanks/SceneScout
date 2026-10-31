@@ -127,6 +127,12 @@ browser UI assumes the token is unset; protected deployments should call the API
 The bundled demo scene (`GET /api/demo`) is **synthetic and original**, written for this project.
 Do not add copyrighted screenplay pages to this repository.
 
+## 2026-10-31 — newly versioned files
+
+Commit `759141f` adds `scenescout/pipeline_demo.py`, a runnable demo of the
+detection pipeline that was previously untracked.
+
+
 ## Provenance & license
 
 This repository was created from scratch during the Agentic Cinema hackathon contest period;
